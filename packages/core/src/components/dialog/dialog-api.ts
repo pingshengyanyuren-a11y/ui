@@ -170,6 +170,7 @@ function dialogApiBody(
 
   // Dialogs nested inside this one, and the one this is nested in.
   let parent: Nesting | undefined
+  let shownLayer: Layer | undefined
   const children = new Set<Nesting>()
   function restack() {
     const stack = children.size
@@ -185,6 +186,9 @@ function dialogApiBody(
     close: (reason) => control.hide({ reason }),
     stack: () => store.get().stack,
     add(child) {
+      if (child === nesting) {
+        return
+      }
       children.add(child)
       restack()
     },
@@ -213,10 +217,15 @@ function dialogApiBody(
           core.control.hide({ reason: "escape-key", event })
         },
         onShow(layer) {
-          dialogLayers.set(layer, nesting)
+          parent?.remove(nesting)
           parent = undefined
+          shownLayer = layer
+          dialogLayers.set(layer, nesting)
           for (let up = layer.parent; up && !parent; up = up.parent) {
-            parent = dialogLayers.get(up)
+            const candidate = dialogLayers.get(up)
+            if (candidate && candidate !== nesting) {
+              parent = candidate
+            }
           }
           parent?.add(nesting)
           store.set({ nested: !!parent })
@@ -224,6 +233,11 @@ function dialogApiBody(
           return () => {
             cleanup?.()
             dialogLayers.delete(layer)
+            if (shownLayer === layer) {
+              shownLayer = undefined
+              parent?.remove(nesting)
+              parent = undefined
+            }
           }
         },
         onOpenChange(open) {

@@ -1743,8 +1743,14 @@ function createPopupLayer<
       return
     }
     const { el, config } = bound
-    shown = { el, cleanup: () => {}, backdrop: config.backdrop?.() }
-    shown.cleanup = attach(el, config, binding)
+    const entry = { el, cleanup: () => {}, backdrop: config.backdrop?.() }
+    shown = entry
+    const cleanup = attach(el, config, binding)
+    if (shown === entry) {
+      entry.cleanup = cleanup
+    } else {
+      cleanup()
+    }
   }
 
   function showBackdrop(backdrop: HTMLElement, inline = false) {
@@ -1900,6 +1906,18 @@ function createPopupLayer<
       let cancelled = false
       const unregister = registerPopupElement(el)
       const start = () => {
+        // Deliver a followed open before showing, so a write inside `onShow`
+        // doesn't land it mid-attach and re-enter `show`.
+        if (store.get().open && !wasOpen) {
+          if (shown && shown.el !== el) {
+            hide()
+          }
+          bound = undefined
+          store.set({})
+          if (cancelled) {
+            return
+          }
+        }
         bound = { el, config }
         if (store.get().mounted) {
           // Vue mounts a moved part's new element before the old one lets go.
